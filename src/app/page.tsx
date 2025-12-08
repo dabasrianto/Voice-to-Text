@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Mic, MicOff, Settings, History } from "lucide-react";
+import { Mic, MicOff, History } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -16,69 +16,40 @@ import {
 } from "@/components/ui/select";
 import RecordingInterface from "@/components/RecordingInterface";
 import TranscriptionActions from "@/components/TranscriptionActions";
-import SettingsModal from "@/components/SettingsModal";
 import { motion } from "framer-motion";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 import { Providers } from "@/components/providers";
+import { InstallPrompt } from "@/components/InstallPrompt";
 
 export default function Home() {
   const { theme } = useTheme();
+  const [mounted, setMounted] = useState(false);
   const [transcription, setTranscription] = useState("");
   const [recordingTitle, setRecordingTitle] = useState("");
+  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [selectedLanguage, setSelectedLanguage] = useState("id-ID");
   const [activeTab, setActiveTab] = useState("record");
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [animationType, setAnimationType] = useState<string>(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem("animationType") || "wave";
-    }
-    return "wave";
-  });
-  const [textSize, setTextSize] = useState<string>(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem("textSize") || "text-md";
-    }
-    return "text-md";
-  });
-  const [useCustomIcons, setUseCustomIcons] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem("useCustomIcons") === "true";
-    }
-    return false;
-  });
-  const [iconColor, setIconColor] = useState<string>(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem("iconColor") || "text-white";
-    }
-    return "text-white";
-  });
 
-  const handleTranscriptionComplete = (text: string, title?: string) => {
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const handleTranscriptionComplete = (text: string, title?: string, audio?: Blob) => {
     setTranscription(text);
     setRecordingTitle(title || "");
+    setAudioBlob(audio || null);
     setActiveTab("result");
   };
 
   const handleNewRecording = () => {
     setTranscription("");
+    setAudioBlob(null);
     setActiveTab("record");
   };
 
-  const handleAnimationChange = (newAnimationType: string) => {
-    setAnimationType(newAnimationType);
-  };
-
-  const handleTextSizeChange = (newTextSize: string) => {
-    setTextSize(newTextSize);
-  };
-
-  const handleUseCustomIconsChange = (newUseCustomIcons: boolean) => {
-    setUseCustomIcons(newUseCustomIcons);
-  };
-
-  const handleIconColorChange = (newIconColor: string) => {
-    setIconColor(newIconColor);
-  };
+  if (!mounted) {
+    return null;
+  }
 
   return (
     <Providers>
@@ -95,6 +66,7 @@ export default function Home() {
               Voice to Text
             </motion.h1>
             <div className="flex items-center space-x-4">
+              <InstallPrompt />
               <div className="h-10 w-10 flex items-center justify-center">
                 <ThemeSwitcher />
               </div>
@@ -103,41 +75,7 @@ export default function Home() {
                   <History className="h-5 w-5" />
                 </a>
               </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setIsSettingsOpen(true)}
-              >
-                <Settings className="h-5 w-5" />
-              </Button>
-              <SettingsModal
-                isOpen={isSettingsOpen}
-                onClose={() => setIsSettingsOpen(false)}
-                onAnimationChange={handleAnimationChange}
-                onTextSizeChange={handleTextSizeChange}
-                onUseCustomIconsChange={handleUseCustomIconsChange}
-                onIconColorChange={handleIconColorChange}
-              />
             </div>
-          </div>
-
-          {/* Language Selection */}
-          <div className="mb-6">
-            <Select
-              value={selectedLanguage}
-              onValueChange={setSelectedLanguage}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select Language" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="id-ID">🇮🇩 Indonesian</SelectItem>
-                <SelectItem value="ar-SA">🇸🇦 Arabic</SelectItem>
-                <SelectItem value="en-US">🇺🇸 English (US)</SelectItem>
-                <SelectItem value="zh-CN">🇨🇳 Chinese</SelectItem>
-                <SelectItem value="ja-JP">🇯🇵 Japanese</SelectItem>
-              </SelectContent>
-            </Select>
           </div>
 
           {/* Main Card */}
@@ -156,15 +94,13 @@ export default function Home() {
                 <RecordingInterface
                   onTranscriptionComplete={handleTranscriptionComplete}
                   defaultLanguage={selectedLanguage}
-                  animationType={animationType}
-                  textSize={textSize}
                 />
               </TabsContent>
 
               <TabsContent value="result" className="space-y-4">
                 <div className="min-h-[200px] p-4 rounded-lg border border-border overflow-y-auto">
                   {transcription ? (
-                    <p className={`${textSize}`}>{transcription}</p>
+                    <p className="text-md">{transcription}</p>
                   ) : (
                     <p className="text-sm text-muted-foreground text-center italic">
                       Your transcription will appear here after recording
@@ -175,10 +111,8 @@ export default function Home() {
                 <TranscriptionActions
                   transcriptionText={transcription}
                   recordingTitle={recordingTitle}
+                  audioBlob={audioBlob}
                   onNewRecording={handleNewRecording}
-                  textSize={textSize}
-                  useCustomIcons={useCustomIcons}
-                  iconColor={iconColor}
                 />
               </TabsContent>
             </Tabs>

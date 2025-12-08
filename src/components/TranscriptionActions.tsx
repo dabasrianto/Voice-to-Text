@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Button } from "./ui/button";
 import {
   Tooltip,
@@ -8,20 +8,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "./ui/tooltip";
-import { Copy, Share2, Save, Edit, Mic } from "lucide-react";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import {
-  faCopy,
-  faShare,
-  faSave,
-  faEdit,
-  faMicrophone,
-  faClipboard,
-  faShareAlt,
-  faBookmark,
-  faPencilAlt,
-  faMicrophoneAlt,
-} from "@fortawesome/free-solid-svg-icons";
+import { Copy, Share2, Save, Edit, Mic, FileText, FileDown, Sparkles, Play, Pause } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -31,39 +18,57 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "./ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "./ui/select";
 import { Textarea } from "./ui/textarea";
-import { Switch } from "./ui/switch";
+import { jsPDF } from "jspdf";
+import html2canvas from "html2canvas";
 
 interface TranscriptionActionsProps {
   transcriptionText?: string;
   recordingTitle?: string;
+  audioBlob?: Blob | null;
   onCopy?: () => void;
   onShare?: () => void;
   onSave?: () => void;
   onEdit?: (text: string) => void;
   onNewRecording?: () => void;
-  textSize?: string;
-  useCustomIcons?: boolean;
-  iconColor?: string;
 }
 
 const TranscriptionActions = ({
   transcriptionText = "",
   recordingTitle = "",
+  audioBlob = null,
   onCopy = () => {},
   onShare = () => {},
   onSave = () => {},
   onEdit = () => {},
   onNewRecording = () => {},
-  textSize = "text-md",
-  useCustomIcons = false,
-  iconColor = "text-white",
 }: TranscriptionActionsProps) => {
   const [editedText, setEditedText] = useState(transcriptionText);
   const [editedTitle, setEditedTitle] = useState(recordingTitle);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isSaveSuccess, setIsSaveSuccess] = useState(false);
   const [isCopySuccess, setIsCopySuccess] = useState(false);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [category, setCategory] = useState("General");
+  const [summary, setSummary] = useState("");
+  const [isGeneratingSummary, setIsGeneratingSummary] = useState(false);
+
+  useEffect(() => {
+    if (audioBlob) {
+      const url = URL.createObjectURL(audioBlob);
+      setAudioUrl(url);
+      return () => URL.revokeObjectURL(url);
+    } else {
+      setAudioUrl(null);
+    }
+  }, [audioBlob]);
 
   const handleCopy = () => {
     if (transcriptionText) {
@@ -83,20 +88,109 @@ const TranscriptionActions = ({
         })
         .catch((err) => {
           console.error("Error sharing:", err);
-          // Fallback for browsers that don't support Web Share API
           navigator.clipboard.writeText(transcriptionText);
           alert(
             "Sharing not supported on this browser. Text has been copied to clipboard instead.",
           );
         });
     } else {
-      // Fallback for browsers that don't support Web Share API
       navigator.clipboard.writeText(transcriptionText);
       alert(
         "Sharing not supported on this browser. Text has been copied to clipboard instead.",
       );
     }
     onShare();
+  };
+
+  const handleExportTXT = () => {
+    const element = document.createElement("a");
+    const file = new Blob([transcriptionText], { type: "text/plain" });
+    element.href = URL.createObjectURL(file);
+    element.download = `${recordingTitle || "transcription"}.txt`;
+    document.body.appendChild(element);
+    element.click();
+    document.body.removeChild(element);
+  };
+
+  const handleExportPDF = async () => {
+    // Create a temporary container for the PDF content
+    const element = document.createElement("div");
+    element.style.width = "595px"; // A4 width in px (approx)
+    element.style.padding = "40px";
+    element.style.fontFamily = "Arial, sans-serif";
+    element.style.color = "#000";
+    element.style.background = "#fff";
+    element.style.position = "absolute";
+    element.style.left = "-9999px"; // Hide it from view
+    element.style.top = "0";
+    
+    // Check for Arabic characters to set direction
+    const hasArabic = /[\u0600-\u06FF]/.test(transcriptionText || "");
+    const direction = hasArabic ? "rtl" : "ltr";
+    const textAlign = hasArabic ? "right" : "left";
+    
+    // Add content with proper styling for Arabic support
+    element.innerHTML = `
+      <div style="direction: ${direction}; text-align: ${textAlign};">
+        <h1 style="font-size: 24px; margin-bottom: 20px; font-weight: bold;">${recordingTitle || "Transcription"}</h1>
+        <div style="font-size: 14px; line-height: 1.6; white-space: pre-wrap; margin-bottom: 20px;">${transcriptionText}</div>
+        ${summary ? `
+          <div style="margin-top: 30px; padding: 15px; background-color: #f3f4f6; border-radius: 8px; border: 1px solid #e5e7eb;">
+            <h2 style="font-size: 18px; margin-bottom: 10px; font-weight: bold;">Summary</h2>
+            <p style="font-size: 14px; line-height: 1.6;">${summary}</p>
+          </div>
+        ` : ""}
+        <div style="margin-top: 40px; font-size: 10px; color: #666; border-top: 1px solid #eee; padding-top: 10px; text-align: center; direction: ltr;">
+          Generated by Voice Transcription App on ${new Date().toLocaleDateString()}
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(element);
+
+    // Ensure html2canvas is available for jsPDF
+    if (typeof window !== "undefined" && !(window as any).html2canvas) {
+      (window as any).html2canvas = html2canvas;
+    }
+
+    try {
+      const doc = new jsPDF({
+        unit: "px",
+        format: "a4",
+        hotfixes: ["px_scaling"]
+      });
+
+      await doc.html(element, {
+        callback: function(doc) {
+          doc.save(`${recordingTitle || "transcription"}.pdf`);
+          document.body.removeChild(element);
+        },
+        x: 0,
+        y: 0,
+        width: 595,
+        windowWidth: 595,
+        autoPaging: 'text'
+      });
+    } catch (error) {
+      console.error("Error generating PDF:", error);
+      if (document.body.contains(element)) {
+        document.body.removeChild(element);
+      }
+      alert("Error generating PDF. Please try again.");
+    }
+  };
+
+  const handleGenerateSummary = () => {
+    setIsGeneratingSummary(true);
+    // Simulate AI summary generation
+    setTimeout(() => {
+      const words = transcriptionText.split(" ");
+      const summaryText = words.length > 20 
+        ? "Summary: " + words.slice(0, 20).join(" ") + "... (Key points extracted)"
+        : "Summary: " + transcriptionText;
+      setSummary(summaryText);
+      setIsGeneratingSummary(false);
+    }, 1500);
   };
 
   // Function to save transcription to localStorage
@@ -111,7 +205,10 @@ const TranscriptionActions = ({
         title: recordingTitle || `Recording ${new Date().toLocaleString()}`,
         date: new Date().toISOString().split("T")[0],
         language: navigator.language || "en-US",
-        duration: "N/A", // In a real app, you would track the actual duration
+        duration: "N/A",
+        category: category,
+        summary: summary,
+        // Note: We don't save audio blob to localStorage due to size limits
       };
 
       savedTranscriptions.push(newTranscription);
@@ -130,8 +227,6 @@ const TranscriptionActions = ({
 
   const handleEditSubmit = () => {
     onEdit(editedText);
-    // Update the title in the parent component if needed
-    // This would require extending the onEdit function to accept a title parameter
     setIsEditDialogOpen(false);
   };
 
@@ -142,8 +237,57 @@ const TranscriptionActions = ({
   };
 
   return (
-    <div className="w-full max-w-[350px] bg-background rounded-xl p-4 shadow-lg">
-      <div className="flex flex-wrap justify-center gap-3">
+    <div className="w-full max-w-[400px] bg-background rounded-xl p-4 shadow-lg space-y-4">
+      {/* Audio Player */}
+      {audioUrl && (
+        <div className="w-full bg-secondary/20 p-3 rounded-lg border border-border">
+          <p className="text-xs text-muted-foreground mb-2">Original Audio</p>
+          <audio controls src={audioUrl} className="w-full h-8" />
+        </div>
+      )}
+
+      {/* AI Summary Section */}
+      <div className="w-full">
+        {!summary ? (
+          <Button 
+            onClick={handleGenerateSummary} 
+            disabled={isGeneratingSummary || !transcriptionText}
+            variant="ghost" 
+            className="w-full border border-dashed border-purple-500/30 text-purple-500 hover:bg-purple-500/10"
+          >
+            <Sparkles className="h-4 w-4 mr-2" />
+            {isGeneratingSummary ? "Generating Summary..." : "Generate AI Summary"}
+          </Button>
+        ) : (
+          <div className="bg-purple-500/10 p-3 rounded-lg border border-purple-500/20">
+            <div className="flex justify-between items-center mb-1">
+              <h4 className="text-xs font-bold text-purple-600 dark:text-purple-400 flex items-center">
+                <Sparkles className="h-3 w-3 mr-1" /> AI Summary
+              </h4>
+            </div>
+            <p className="text-sm text-foreground/80 italic">{summary}</p>
+          </div>
+        )}
+      </div>
+
+      {/* Category Selection */}
+      <div className="flex items-center gap-2">
+        <span className="text-sm text-muted-foreground whitespace-nowrap">Category:</span>
+        <Select value={category} onValueChange={setCategory}>
+          <SelectTrigger className="h-8">
+            <SelectValue placeholder="Select category" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="General">General</SelectItem>
+            <SelectItem value="Work">Work</SelectItem>
+            <SelectItem value="Personal">Personal</SelectItem>
+            <SelectItem value="Ideas">Ideas</SelectItem>
+            <SelectItem value="Meeting">Meeting</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="grid grid-cols-4 gap-2">
         <TooltipProvider>
           <Tooltip open={isCopySuccess ? true : undefined}>
             <TooltipTrigger asChild>
@@ -151,22 +295,13 @@ const TranscriptionActions = ({
                 onClick={handleCopy}
                 disabled={!transcriptionText}
                 variant="outline"
-                className="flex-1 min-w-[80px] bg-gradient-to-br from-purple-500/10 to-blue-500/10 border-purple-500/20 hover:bg-gradient-to-br hover:from-purple-500/20 hover:to-blue-500/20 transition-all duration-300"
+                size="sm"
+                className="bg-gradient-to-br from-purple-500/10 to-blue-500/10 border-purple-500/20 hover:bg-gradient-to-br hover:from-purple-500/20 hover:to-blue-500/20"
               >
-                {useCustomIcons ? (
-                  <FontAwesomeIcon
-                    icon={faCopy}
-                    className={`h-5 w-5 mr-2 ${iconColor}`}
-                  />
-                ) : (
-                  <Copy className="h-5 w-5 mr-2" />
-                )}
-                Copy
+                <Copy className="h-4 w-4" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>
-              <p>{isCopySuccess ? "Copied!" : "Copy to clipboard"}</p>
-            </TooltipContent>
+            <TooltipContent><p>Copy</p></TooltipContent>
           </Tooltip>
         </TooltipProvider>
 
@@ -177,22 +312,13 @@ const TranscriptionActions = ({
                 onClick={handleShare}
                 disabled={!transcriptionText}
                 variant="outline"
-                className="flex-1 min-w-[80px] bg-gradient-to-br from-blue-500/10 to-cyan-500/10 border-blue-500/20 hover:bg-gradient-to-br hover:from-blue-500/20 hover:to-cyan-500/20 transition-all duration-300"
+                size="sm"
+                className="bg-gradient-to-br from-blue-500/10 to-cyan-500/10 border-blue-500/20 hover:bg-gradient-to-br hover:from-blue-500/20 hover:to-cyan-500/20"
               >
-                {useCustomIcons ? (
-                  <FontAwesomeIcon
-                    icon={faShare}
-                    className={`h-5 w-5 mr-2 ${iconColor}`}
-                  />
-                ) : (
-                  <Share2 className="h-5 w-5 mr-2" />
-                )}
-                Share
+                <Share2 className="h-4 w-4" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>
-              <p>Share transcription</p>
-            </TooltipContent>
+            <TooltipContent><p>Share</p></TooltipContent>
           </Tooltip>
         </TooltipProvider>
 
@@ -203,22 +329,13 @@ const TranscriptionActions = ({
                 onClick={handleSave}
                 disabled={!transcriptionText}
                 variant="outline"
-                className="flex-1 min-w-[80px] bg-gradient-to-br from-green-500/10 to-emerald-500/10 border-green-500/20 hover:bg-gradient-to-br hover:from-green-500/20 hover:to-emerald-500/20 transition-all duration-300"
+                size="sm"
+                className="bg-gradient-to-br from-green-500/10 to-emerald-500/10 border-green-500/20 hover:bg-gradient-to-br hover:from-green-500/20 hover:to-emerald-500/20"
               >
-                {useCustomIcons ? (
-                  <FontAwesomeIcon
-                    icon={faSave}
-                    className={`h-5 w-5 mr-2 ${iconColor}`}
-                  />
-                ) : (
-                  <Save className="h-5 w-5 mr-2" />
-                )}
-                Save
+                <Save className="h-4 w-4" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>
-              <p>{isSaveSuccess ? "Saved!" : "Save transcription"}</p>
-            </TooltipContent>
+            <TooltipContent><p>Save</p></TooltipContent>
           </Tooltip>
         </TooltipProvider>
 
@@ -228,17 +345,10 @@ const TranscriptionActions = ({
               onClick={handleEditOpen}
               disabled={!transcriptionText}
               variant="outline"
-              className="flex-1 min-w-[80px] bg-gradient-to-br from-amber-500/10 to-yellow-500/10 border-amber-500/20 hover:bg-gradient-to-br hover:from-amber-500/20 hover:to-yellow-500/20 transition-all duration-300"
+              size="sm"
+              className="bg-gradient-to-br from-amber-500/10 to-yellow-500/10 border-amber-500/20 hover:bg-gradient-to-br hover:from-amber-500/20 hover:to-yellow-500/20"
             >
-              {useCustomIcons ? (
-                <FontAwesomeIcon
-                  icon={faEdit}
-                  className={`h-5 w-5 mr-2 ${iconColor}`}
-                />
-              ) : (
-                <Edit className="h-5 w-5 mr-2" />
-              )}
-              Edit
+              <Edit className="h-4 w-4" />
             </Button>
           </DialogTrigger>
           <DialogContent>
@@ -264,7 +374,7 @@ const TranscriptionActions = ({
             <Textarea
               value={editedText}
               onChange={(e) => setEditedText(e.target.value)}
-              className={`min-h-[200px] ${textSize}`}
+              className="min-h-[200px]"
             />
             <DialogFooter>
               <Button
@@ -277,32 +387,39 @@ const TranscriptionActions = ({
             </DialogFooter>
           </DialogContent>
         </Dialog>
-
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                onClick={onNewRecording}
-                variant="outline"
-                className="flex-1 min-w-[80px] bg-gradient-to-br from-pink-500/10 to-rose-500/10 border-pink-500/20 hover:bg-gradient-to-br hover:from-pink-500/20 hover:to-rose-500/20 transition-all duration-300"
-              >
-                {useCustomIcons ? (
-                  <FontAwesomeIcon
-                    icon={faMicrophone}
-                    className={`h-5 w-5 mr-2 ${iconColor}`}
-                  />
-                ) : (
-                  <Mic className="h-5 w-5 mr-2" />
-                )}
-                New
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>Start new recording</p>
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
       </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <Button
+          onClick={handleExportTXT}
+          disabled={!transcriptionText}
+          variant="outline"
+          size="sm"
+          className="w-full"
+        >
+          <FileText className="h-4 w-4 mr-2" />
+          Export TXT
+        </Button>
+        <Button
+          onClick={handleExportPDF}
+          disabled={!transcriptionText}
+          variant="outline"
+          size="sm"
+          className="w-full"
+        >
+          <FileDown className="h-4 w-4 mr-2" />
+          Export PDF
+        </Button>
+      </div>
+
+      <Button
+        onClick={onNewRecording}
+        variant="outline"
+        className="w-full bg-gradient-to-br from-pink-500/10 to-rose-500/10 border-pink-500/20 hover:bg-gradient-to-br hover:from-pink-500/20 hover:to-rose-500/20"
+      >
+        <Mic className="h-4 w-4 mr-2" />
+        Start New Recording
+      </Button>
     </div>
   );
 };

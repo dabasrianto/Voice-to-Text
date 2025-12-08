@@ -37,11 +37,14 @@ interface Transcription {
   date: string;
   language: string;
   duration: string;
+  category?: string;
+  summary?: string;
 }
 
 export default function SavedTranscriptionsPage() {
   const { theme } = useTheme();
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("All");
   const [savedTranscriptions, setSavedTranscriptions] = useState<
     Transcription[]
   >([]);
@@ -121,13 +124,21 @@ export default function SavedTranscriptionsPage() {
     }
   };
 
-  const filteredTranscriptions = searchQuery
-    ? savedTranscriptions.filter(
-        (item) =>
-          item.text.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          item.language.toLowerCase().includes(searchQuery.toLowerCase()),
-      )
-    : savedTranscriptions;
+  const filteredTranscriptions = savedTranscriptions.filter((item) => {
+    const matchesSearch =
+      !searchQuery ||
+      item.text.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      item.language.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (item.title && item.title.toLowerCase().includes(searchQuery.toLowerCase()));
+      
+    const matchesCategory = 
+      selectedCategory === "All" || 
+      item.category === selectedCategory;
+      
+    return matchesSearch && matchesCategory;
+  });
+
+  const categories = ["All", ...Array.from(new Set(savedTranscriptions.map(t => t.category || "General")))];
 
   return (
     <div className="min-h-screen bg-background text-foreground p-4 flex flex-col">
@@ -142,15 +153,31 @@ export default function SavedTranscriptionsPage() {
         <div className="w-10"></div> {/* Empty div for alignment */}
       </div>
 
-      {/* Search bar */}
-      <div className="relative mb-6">
-        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
-        <Input
-          placeholder="Search transcriptions..."
-          className="pl-10 bg-card border-input rounded-lg"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-        />
+      {/* Search and Filter */}
+      <div className="flex flex-col gap-4 mb-6">
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
+          <Input
+            placeholder="Search transcriptions..."
+            className="pl-10 bg-card border-input rounded-lg"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+        </div>
+        
+        <div className="flex gap-2 overflow-x-auto pb-2">
+          {categories.map(category => (
+            <Button
+              key={category}
+              variant={selectedCategory === category ? "default" : "outline"}
+              size="sm"
+              onClick={() => setSelectedCategory(category)}
+              className="whitespace-nowrap"
+            >
+              {category}
+            </Button>
+          ))}
+        </div>
       </div>
 
       {/* Transcription list */}
@@ -169,12 +196,15 @@ export default function SavedTranscriptionsPage() {
                         {transcription.title ||
                           `Recording ${transcription.date}`}
                       </div>
-                      <div className="flex items-center space-x-2">
+                      <div className="flex items-center space-x-2 flex-wrap gap-y-2">
                         <Badge
                           variant="outline"
                           className="bg-purple-900/30 text-purple-300 border-purple-700 dark:bg-purple-950/50 dark:text-purple-200"
                         >
                           {transcription.language}
+                        </Badge>
+                        <Badge variant="secondary" className="text-xs">
+                          {transcription.category || "General"}
                         </Badge>
                         <span className="text-xs text-muted-foreground">
                           {transcription.date}
@@ -238,6 +268,12 @@ export default function SavedTranscriptionsPage() {
                       </AlertDialog>
                     </div>
                   </div>
+                  {transcription.summary && (
+                    <div className="mb-3 p-2 bg-secondary/30 rounded text-xs italic text-muted-foreground border-l-2 border-purple-500">
+                      <span className="font-semibold not-italic mr-1">Summary:</span>
+                      {transcription.summary.replace("Summary: ", "")}
+                    </div>
+                  )}
                   <p className="text-sm line-clamp-3">{transcription.text}</p>
                 </CardContent>
               </Card>
