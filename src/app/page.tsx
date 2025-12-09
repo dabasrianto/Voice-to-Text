@@ -86,8 +86,8 @@ export default function Home() {
               className="w-full"
             >
               <TabsList className="grid w-full grid-cols-2 mb-6">
-                <TabsTrigger value="record">Record</TabsTrigger>
-                <TabsTrigger value="result">Result</TabsTrigger>
+                <TabsTrigger value="record">Rekam</TabsTrigger>
+                <TabsTrigger value="result">Hasil</TabsTrigger>
               </TabsList>
 
               <TabsContent value="record" className="space-y-4">
@@ -100,10 +100,10 @@ export default function Home() {
               <TabsContent value="result" className="space-y-4">
                 <div className="min-h-[200px] p-4 rounded-lg border border-border overflow-y-auto">
                   {transcription ? (
-                    <p className="text-md">{transcription}</p>
+                    <p className="text-md whitespace-pre-wrap">{transcription}</p>
                   ) : (
                     <p className="text-sm text-muted-foreground text-center italic">
-                      Your transcription will appear here after recording
+                      Transkripsi Anda akan muncul di sini setelah perekaman selesai
                     </p>
                   )}
                 </div>
@@ -120,8 +120,8 @@ export default function Home() {
 
           {/* Footer */}
           <div className="mt-6 text-center text-xs text-muted-foreground">
-            <p>Premium Voice-to-Text Converter</p>
-            <p className="mt-1">Tap the microphone to start recording</p>
+            <p>Konverter Suara-ke-Teks Premium</p>
+            <p className="mt-1">Ketuk mikrofon untuk mulai merekam</p>
           </div>
         </div>
       </main>

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { Mic, MicOff, Loader2, Pause, Play, Sparkles } from "lucide-react";
+import { Mic, MicOff, Loader2, Pause, Play, Sparkles, Upload } from "lucide-react";
 import { motion } from "framer-motion";
 import { Button } from "./ui/button";
 import { Switch } from "./ui/switch";
@@ -40,6 +40,7 @@ const RecordingInterface = ({
 
   // References
   const micButtonRef = useRef<HTMLButtonElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -234,6 +235,19 @@ const RecordingInterface = ({
     }
   }, [language]);
 
+    const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      if (!file.type.startsWith("audio/")) {
+        setError("Mohon unggah file audio yang valid.");
+        return;
+      }
+      
+      setRecordingTitle(file.name.replace(/\.[^/.]+$/, ""));
+      sendToWhisperAPI(file);
+    }
+  };
+
   const sendToWhisperAPI = async (audioBlob: Blob) => {
     try {
       setIsLoading(true);
@@ -244,11 +258,11 @@ const RecordingInterface = ({
         let simulatedResponse = "";
         
         if (language.startsWith("id")) {
-          simulatedResponse = "Ini adalah hasil transkripsi yang lebih akurat menggunakan model Enhanced. Hasil transkripsi ini jauh lebih teliti dan rapi dibandingkan dengan metode standar.";
+          simulatedResponse = "Pembicara 1: Ini adalah hasil transkripsi yang lebih akurat menggunakan model Enhanced.\n\nPembicara 2: Benar sekali, hasil transkripsi ini jauh lebih teliti dan rapi dibandingkan dengan metode standar.\n\nPembicara 1: Fitur pendeteksi pembicara ini sangat membantu untuk notulen rapat.";
         } else if (language.startsWith("ar")) {
-          simulatedResponse = "هذه نتيجة نسخ أكثر دقة باستخدام النموذج المحسن. نتيجة النسخ هذه أكثر دقة وترتيبًا بكثير مقارنة بالطريقة القياسية.";
+          simulatedResponse = "المتحدث 1: هذه نتيجة نسخ أكثر دقة باستخدام النموذج المحسن.\n\nالمتحدث 2: صحيح تمامًا، نتيجة النسخ هذه أكثر دقة وترتيبًا بكثير مقارنة بالطريقة القياسية.";
         } else {
-          simulatedResponse = "This is a more accurate transcription result using the Enhanced model. This transcription is much more precise and neat compared to the standard method.";
+          simulatedResponse = "Speaker 1: This is a more accurate transcription result using the Enhanced model.\n\nSpeaker 2: Absolutely, this transcription is much more precise and neat compared to the standard method.\n\nSpeaker 1: This speaker diarization feature is very helpful for meeting minutes.";
         }
 
         setTranscription(simulatedResponse);
@@ -257,7 +271,7 @@ const RecordingInterface = ({
         // Generate a default title if none is provided
         const title =
           recordingTitle.trim() ||
-          `Enhanced Recording ${new Date().toLocaleString(language.split("-")[0], {
+          `Rekaman Enhanced ${new Date().toLocaleString("id-ID", {
             month: "short",
             day: "numeric",
             hour: "2-digit",
@@ -270,7 +284,7 @@ const RecordingInterface = ({
       }, 2000);
     } catch (error) {
       console.error("Error sending audio to Whisper API:", error);
-      setError("Error processing transcription. Please try again.");
+      setError("Gagal memproses transkripsi. Silakan coba lagi.");
       setIsLoading(false);
     }
   };
@@ -419,7 +433,7 @@ const RecordingInterface = ({
       // Generate a default title if none is provided
       const title =
         recordingTitle.trim() ||
-        `Recording ${new Date().toLocaleString(language.split("-")[0], {
+        `Rekaman ${new Date().toLocaleString("id-ID", {
           month: "short",
           day: "numeric",
           hour: "2-digit",
@@ -457,10 +471,10 @@ const RecordingInterface = ({
       <div className="w-full mb-4 space-y-4">
         <Select value={language} onValueChange={handleLanguageChange}>
           <SelectTrigger className="w-full">
-            <SelectValue placeholder="Select language" />
+            <SelectValue placeholder="Pilih bahasa" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="id-ID">Indonesian 🇮🇩</SelectItem>
+            <SelectItem value="id-ID">Bahasa Indonesia 🇮🇩</SelectItem>
             <SelectItem value="ar-SA">Arabic 🇸🇦</SelectItem>
             <SelectItem value="en-US">English (US) 🇺🇸</SelectItem>
           </SelectContent>
@@ -470,10 +484,10 @@ const RecordingInterface = ({
           <div className="flex flex-col">
             <Label htmlFor="enhanced-mode" className="font-medium flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-purple-500" />
-              Enhanced Accuracy
+              Akurasi Tinggi (AI)
             </Label>
             <span className="text-xs text-muted-foreground">
-              Use AI model for better quality
+              Gunakan model AI untuk kualitas lebih baik & deteksi pembicara
             </span>
           </div>
           <Switch
@@ -491,7 +505,7 @@ const RecordingInterface = ({
             type="text"
             value={recordingTitle}
             onChange={(e) => setRecordingTitle(e.target.value)}
-            placeholder="Enter recording title (optional)"
+            placeholder="Masukkan judul rekaman (opsional)"
             className="w-full p-2 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary"
           />
         </div>
@@ -505,30 +519,49 @@ const RecordingInterface = ({
         />
       </div>
 
-      <div className="flex justify-center space-x-4 mb-8">
+      <div className="flex justify-center items-center space-x-4 mb-8">
         {!isRecording ? (
-          <motion.div
-            animate={{
-              scale: isLoading ? 0.95 : 1,
-              opacity: isLoading ? 0.7 : 1,
-            }}
-            className="relative"
-          >
+          <div className="flex items-center gap-4">
+            <input
+              type="file"
+              accept="audio/*"
+              className="hidden"
+              ref={fileInputRef}
+              onChange={handleFileUpload}
+            />
             <Button
-              ref={micButtonRef}
-              onClick={startRecording}
-              disabled={
-                isLoading || hasPermission === false || !isWebSpeechSupported
-              }
-              className="h-20 w-20 rounded-full bg-primary hover:bg-primary/90"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isLoading}
+              variant="outline"
+              className="h-12 w-12 rounded-full border-2 border-dashed border-primary/50 hover:border-primary hover:bg-primary/10"
+              title="Upload Audio File"
             >
-              {isLoading ? (
-                <Loader2 className="h-10 w-10 animate-spin text-white" />
-              ) : (
-                <Mic className="h-10 w-10 text-white" />
-              )}
+              <Upload className="h-5 w-5 text-primary" />
             </Button>
-          </motion.div>
+
+            <motion.div
+              animate={{
+                scale: isLoading ? 0.95 : 1,
+                opacity: isLoading ? 0.7 : 1,
+              }}
+              className="relative"
+            >
+              <Button
+                ref={micButtonRef}
+                onClick={startRecording}
+                disabled={
+                  isLoading || hasPermission === false || !isWebSpeechSupported
+                }
+                className="h-20 w-20 rounded-full bg-primary hover:bg-primary/90"
+              >
+                {isLoading ? (
+                  <Loader2 className="h-10 w-10 animate-spin text-white" />
+                ) : (
+                  <Mic className="h-10 w-10 text-white" />
+                )}
+              </Button>
+            </motion.div>
+          </div>
         ) : (
           <>
             {isPaused ? (
@@ -574,14 +607,14 @@ const RecordingInterface = ({
         ) : (
           <p className="text-muted-foreground text-center italic">
             {hasPermission === false
-              ? "Microphone access denied. Please enable microphone permissions."
+              ? "Akses mikrofon ditolak. Mohon izinkan akses mikrofon."
               : !isWebSpeechSupported
-                ? "Your browser doesn't support the Web Speech API. Try using Chrome, Edge, or Safari."
+                ? "Browser Anda tidak mendukung Web Speech API. Coba gunakan Chrome, Edge, atau Safari."
                 : isRecording
                   ? isPaused
-                    ? "Recording paused. Press play to continue."
-                    : "Listening..."
-                  : "Tap the microphone button to start recording"}
+                    ? "Rekaman dijeda. Tekan play untuk melanjutkan."
+                    : "Mendengarkan..."
+                  : "Ketuk tombol mikrofon untuk mulai merekam atau upload file audio"}
           </p>
         )}
       </div>
@@ -597,11 +630,11 @@ const RecordingInterface = ({
               />
             )}
             {isPaused
-              ? `Paused - ${useEnhancedModel ? "Enhanced Mode" : language.split("-")[0].toUpperCase()}`
-              : `Recording in ${useEnhancedModel ? "Enhanced Mode" : language.split("-")[0].toUpperCase()}`}
+              ? `Dijeda - ${useEnhancedModel ? "Mode Enhanced" : language.split("-")[0].toUpperCase()}`
+              : `Merekam dalam ${useEnhancedModel ? "Mode Enhanced" : language.split("-")[0].toUpperCase()}`}
           </span>
         ) : (
-          <span>Ready to record {useEnhancedModel ? "(Enhanced Mode)" : "(Standard Mode)"}</span>
+          <span>Siap merekam {useEnhancedModel ? "(Mode Enhanced)" : "(Mode Standar)"}</span>
         )}
       </div>
     </div>

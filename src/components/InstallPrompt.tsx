@@ -51,7 +51,7 @@ export function InstallPrompt() {
       variant="ghost" 
       size="icon" 
       onClick={handleInstallClick}
-      title="Install App"
+      title="Install Aplikasi"
       className="text-purple-500 hover:text-purple-600 hover:bg-purple-100 dark:hover:bg-purple-900/20"
     >
       <Download className="h-5 w-5" />
