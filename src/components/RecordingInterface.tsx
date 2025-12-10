@@ -38,6 +38,18 @@ const RecordingInterface = ({
   const [recordingTitle, setRecordingTitle] = useState("");
   const [useEnhancedModel, setUseEnhancedModel] = useState(false);
 
+  // Refs for state access inside closures to prevent stale state in callbacks
+  const isRecordingRef = useRef(isRecording);
+  const isPausedRef = useRef(isPaused);
+
+  useEffect(() => {
+    isRecordingRef.current = isRecording;
+  }, [isRecording]);
+
+  useEffect(() => {
+    isPausedRef.current = isPaused;
+  }, [isPaused]);
+
   // References
   const micButtonRef = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -48,6 +60,8 @@ const RecordingInterface = ({
   const analyserRef = useRef<AnalyserNode | null>(null);
   const microphoneStreamRef = useRef<MediaStream | null>(null);
   const finalTranscriptRef = useRef<string>("");
+  const lastResultTimeRef = useRef<number>(0);
+  const watchdogTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Check if Web Speech API is supported
   useEffect(() => {
@@ -78,52 +92,72 @@ const RecordingInterface = ({
     recognition.continuous = true;
     recognition.interimResults = true;
     recognition.lang = language;
-    recognition.maxAlternatives = 3;
-    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
 
     recognition.onstart = () => {
       setIsRecording(true);
       setIsPaused(false);
       setError(null);
+      lastResultTimeRef.current = Date.now();
     };
 
     recognition.onresult = (event: any) => {
+      lastResultTimeRef.current = Date.now();
       let interimTranscript = "";
-      let finalTranscript = "";
 
       for (let i = event.resultIndex; i < event.results.length; i++) {
-        // Get the most confident alternative
         const transcript = event.results[i][0].transcript;
 
         if (event.results[i].isFinal) {
-          // Add a space only if the transcript doesn't end with punctuation
-          const needsSpace = !transcript.trim().match(/[.!?,;:]$/);
-          finalTranscript += transcript + (needsSpace ? " " : "");
-          finalTranscriptRef.current += transcript + (needsSpace ? " " : "");
+          let finalSegment = transcript.trim();
+          
+          // Auto-capitalize first letter if needed
+          if (finalTranscriptRef.current === "" || /[.!?,;:]\s*$/.test(finalTranscriptRef.current)) {
+            finalSegment = finalSegment.charAt(0).toUpperCase() + finalSegment.slice(1);
+          }
+
+          // Add space before if needed
+          if (finalTranscriptRef.current !== "" && !finalTranscriptRef.current.endsWith(" ")) {
+            finalTranscriptRef.current += " ";
+          }
+          
+          finalTranscriptRef.current += finalSegment;
         } else {
           interimTranscript += transcript;
         }
       }
 
-      // Set the transcription to the accumulated final transcript plus any interim results
-      setTranscription(finalTranscriptRef.current + interimTranscript);
+      setTranscription(finalTranscriptRef.current + (interimTranscript ? " " + interimTranscript : ""));
     };
 
     recognition.onerror = (event: any) => {
       console.error("Speech recognition error", event.error);
-      setError(`Error: ${event.error}. Please try again.`);
+      
+      // Ignore common non-critical errors to keep recording alive
+      if (event.error === "no-speech" || event.error === "aborted") {
+        return;
+      }
+      
       if (event.error === "not-allowed") {
+        setError("Akses mikrofon ditolak. Mohon izinkan akses.");
         setHasPermission(false);
+      } else if (event.error === "network") {
+        console.warn("Network error in speech recognition");
+        // Don't stop, let the watchdog or onend handle restart
+      } else {
+        setError(`Error: ${event.error}. Silakan coba lagi.`);
       }
     };
 
     recognition.onend = () => {
-      if (isRecording && !isPaused) {
-        // If still supposed to be recording and not paused, restart recognition
+      // Use refs to get the latest state values
+      if (isRecordingRef.current && !isPausedRef.current) {
+        // Restart immediately without delay for smoother experience
         try {
           recognition.start();
         } catch (err) {
-          console.error("Error restarting recognition:", err);
+          // Ignore if already started
+          console.log("Recognition already started or failed to restart immediately");
         }
       } else {
         setIsLoading(false);
@@ -414,6 +448,11 @@ const RecordingInterface = ({
   const stopRecording = () => {
     setIsLoading(true);
     
+    // IMMEDIATE UPDATE TO PREVENT RESTART IN onend
+    isRecordingRef.current = false;
+    setIsRecording(false);
+    setIsPaused(false);
+    
     // Stop MediaRecorder if it's running (for both modes now)
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
       mediaRecorderRef.current.stop();
@@ -426,10 +465,6 @@ const RecordingInterface = ({
         recognitionRef.current.stop();
       }
       
-      // For standard mode, we process immediately
-      setIsRecording(false);
-      setIsPaused(false);
-
       // Generate a default title if none is provided
       const title =
         recordingTitle.trim() ||
